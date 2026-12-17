@@ -168,6 +168,27 @@ window.FW = window.FW || {};
     });
   }
 
+  var PLAY_URL = 'https://play.google.com/store/apps/details?id=io.github.chachacon39_spec.twa';
+  var SHARE_TEXT = 'Quill & Ledger — a quiet desk for freelance writers: assignments, briefs, live checks, Word/PDF export.';
+
+  /* Testers asked for a share option. navigator.share works in desktop and
+     mobile browsers but is absent in the Android WebView wrapper, so there
+     the fallback copies the share text for pasting anywhere. */
+  function shareApp() {
+    function copyFallback() {
+      U.copyText(SHARE_TEXT + ' ' + PLAY_URL).then(function (ok) {
+        K.toast(ok ? 'Share text copied — paste it anywhere' : 'Copy failed — the app link is ' + PLAY_URL,
+          ok ? '' : 'error');
+      });
+    }
+    if (navigator.share) {
+      navigator.share({ title: 'Quill & Ledger', text: SHARE_TEXT, url: PLAY_URL })
+        .catch(function (err) { if (!err || err.name !== 'AbortError') copyFallback(); });
+    } else {
+      copyFallback();
+    }
+  }
+
   function showHelp() {
     var body = el('div', { class: 'stack' }, [
       el('p', { style: { marginTop: 0 }, text: 'Quill & Ledger runs entirely in this browser. Your assignments, drafts and citations are stored on this device and never uploaded anywhere — which also means nothing else holds a copy. The Backup button in the top bar writes the whole workspace to a single file, and the app will tell you when unbacked work is piling up.' }),
@@ -183,6 +204,19 @@ window.FW = window.FW || {};
 
       el('h3', { style: { fontSize: '14px' }, text: 'What it does not do' }),
       el('p', { class: 'small muted', text: 'It does not write for you, and the originality check cannot search the web — it compares your draft against material you give it and hands you search links for the rest. Treat every automated suggestion as a prompt to look again, not a verdict.' }),
+
+      el('h3', { style: { fontSize: '14px' }, text: 'Spread the word' }),
+      el('p', { class: 'small muted', text: 'Know another freelance writer? Send them the app, or leave a rating on Google Play — both help more writers find the desk.' }),
+      el('div', { class: 'flex wrap' }, [
+        el('button', {
+          class: 'btn btn-sm', text: 'Share Quill & Ledger', onclick: shareApp
+        }),
+        el('a', {
+          class: 'btn btn-sm', text: 'Rate Quill & Ledger',
+          href: PLAY_URL, target: '_blank', rel: 'noopener',
+          style: { textDecoration: 'none' }
+        })
+      ]),
 
       el('hr', { class: 'divider' }),
       el('div', { class: 'flex wrap' }, [
