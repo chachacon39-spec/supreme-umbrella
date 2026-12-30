@@ -75,20 +75,41 @@ async function run() {
         Math.round(metrics.paneBottom) + ', viewport=' + metrics.innerHeight + ')');
       t.equal(metrics.docWidth, metrics.winWidth, 'no horizontal scrolling at 390px');
 
-      /* Both tool sections are individually reachable. */
+      /* Both tool sections are individually reachable. Pick the actual
+         section heading (.section-title with exact text), not any leaf
+         mentioning the word. Scroll it to the centre of the viewport:
+         the default block:'start' aligns the heading's top edge with
+         the viewport top, where sub-pixel layout rounding can leave
+         rect.top a fraction below zero (observed -0.14 to -0.5px
+         locally; CI font metrics made it fail outright) even though
+         the heading is fully on screen. Centring plus waiting for the
+         scroll/layout to settle keeps the assertion honest — the whole
+         heading must end up inside the 390x844 viewport. */
       var summariser = page.locator('.pane-right', { hasText: 'Summariser' }).first();
       await summariser.scrollIntoViewIfNeeded();
-      var paraphraserVisible = await page.evaluate(function () {
-        var els = Array.prototype.slice.call(document.querySelectorAll('.pane-right *'));
-        var head = els.filter(function (e) {
-          return e.children.length === 0 && /paraphraser/i.test(e.textContent);
-        })[0];
-        if (!head) return false;
-        head.scrollIntoView();
-        var r = head.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= window.innerHeight;
+      var paraphraser = await page.evaluate(async function () {
+        var head = Array.prototype.slice
+          .call(document.querySelectorAll('.pane-right .section-title'))
+          .filter(function (e) { return e.textContent.trim() === 'Paraphraser'; })[0];
+        if (!head) return { visible: false, top: null, bottom: null };
+        var rect = null;
+        for (var attempt = 0; attempt < 20; attempt++) {
+          head.scrollIntoView({ block: 'center' });
+          await new Promise(function (resolve) {
+            requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+          });
+          rect = head.getBoundingClientRect();
+          if (rect.top >= 0 && rect.bottom <= window.innerHeight) break;
+        }
+        return {
+          visible: rect.top >= 0 && rect.bottom <= window.innerHeight,
+          top: Math.round(rect.top),
+          bottom: Math.round(rect.bottom)
+        };
       });
-      t.equal(paraphraserVisible, true, 'Paraphraser heading scrolls fully into view');
+      t.equal(paraphraser.visible, true,
+        'Paraphraser heading scrolls fully into view (top=' + paraphraser.top +
+        ', bottom=' + paraphraser.bottom + ', viewport=844)');
       t.equal(errors.length, 0, 'no page errors at 390px: ' + errors.join(' | '));
       await page.close();
     });
