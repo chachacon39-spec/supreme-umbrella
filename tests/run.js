@@ -29,7 +29,8 @@ var SUITES = [
   require('./history.test'),
   require('./backup.test'),
   require('./billing.test'),
-  require('./mobile.test')
+  require('./mobile.test'),
+  require('./service-worker.test')
 ];
 
 async function main() {

@@ -1,9 +1,16 @@
 /* Quill & Ledger — service worker.
-   Precaches the app shell so the desk opens offline, and serves cached
-   assets first. It never touches user data: drafts live in localStorage
-   and are not cached or intercepted here. */
+   Precaches the app shell so the desk opens offline. Code (HTML, CSS, JS,
+   manifest) is network-first with a cache fallback, so a deployed update
+   reaches installed users on their next online open instead of being masked
+   forever by a stale precache; static assets (icons) are
+   stale-while-revalidate. It never touches user data: drafts live in
+   localStorage and are not cached or intercepted here. */
 
-var CACHE_NAME = 'quill-ledger-v1';
+// Bump this whenever the precache list or strategy changes. The activate
+// handler deletes every other cache, so a bump also evicts stale shells
+// left by older workers. (v1 -> v2: cache-first code serving meant the
+// Dec 30, 2026 mobile-scroll fix never reached installed apps.)
+var CACHE_NAME = 'quill-ledger-v2';
 
 // Paths are resolved against the service worker's own scope, so this works
 // both on GitHub Pages (scope /supreme-umbrella/) and when served from a
@@ -47,7 +54,13 @@ function scopeUrl(path) {
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(function (cache) { return cache.addAll(PRECACHE.map(scopeUrl)); })
+      .then(function (cache) {
+        // cache: 'reload' bypasses the HTTP cache, so a new worker never
+        // precaches stale copies of files that just changed on the server.
+        return cache.addAll(PRECACHE.map(function (path) {
+          return new Request(scopeUrl(path), { cache: 'reload' });
+        }));
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -61,6 +74,27 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+// Code files decide how the app behaves, so they must never be served
+// stale while online. Everything else same-origin (icons and the like)
+// can be served from cache and refreshed in the background.
+function isCodeRequest(req, url) {
+  if (req.mode === 'navigate') return true;
+  if (req.destination === 'document' || req.destination === 'style' ||
+      req.destination === 'script' || req.destination === 'manifest') {
+    return true;
+  }
+  return /\.(html|css|js|webmanifest)$/.test(url.pathname) ||
+    url.pathname.endsWith('/');
+}
+
+function cacheCopy(req, res) {
+  if (res && res.ok && res.type === 'basic') {
+    var copy = res.clone();
+    caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+  }
+  return res;
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   // Only handle same-origin GET requests; everything else passes through.
@@ -68,26 +102,33 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate') {
-    // App shell: try the network first so updates arrive, fall back to the
-    // cached index.html when offline.
+  if (isCodeRequest(req, url)) {
+    // Network-first: a deployed fix reaches installed users on the next
+    // online open. Offline, fall back to the cached copy (the app shell
+    // for navigations) so the desk still opens without a network.
     event.respondWith(
-      fetch(req).catch(function () { return caches.match(scopeUrl('index.html')); })
+      fetch(req)
+        .then(function (res) { return cacheCopy(req, res); })
+        .catch(function () {
+          return caches.match(req).then(function (cached) {
+            if (cached) return cached;
+            if (req.mode === 'navigate') {
+              return caches.match(scopeUrl('index.html'));
+            }
+            return Response.error();
+          });
+        })
     );
     return;
   }
 
+  // Static assets: stale-while-revalidate.
   event.respondWith(
     caches.match(req).then(function (cached) {
-      if (cached) return cached;
-      return fetch(req).then(function (res) {
-        // Cache a copy of successful same-origin responses for next time.
-        if (res && res.ok && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
-        }
-        return res;
-      });
+      var network = fetch(req)
+        .then(function (res) { return cacheCopy(req, res); })
+        .catch(function () { return cached; });
+      return cached || network;
     })
   );
 });
