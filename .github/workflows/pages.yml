@@ -37,6 +37,8 @@ jobs:
           # The privacy policy is a standalone page, linked from the Play
           # Store listing rather than loaded by the app.
           cp privacy.html _site/
+          # Terms of Service, linked from the Play Console trader declaration.
+          cp terms.html _site/
           cp -R assets _site/
           # The Play Store wrapper needs these live: the manifest and service
           # worker for the installable web app, and the Digital Asset Links
