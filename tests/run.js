@@ -27,7 +27,9 @@ var SUITES = [
   require('./export-audit.test'),
   require('./clipboard.test'),
   require('./history.test'),
-  require('./backup.test')
+  require('./backup.test'),
+  require('./billing.test'),
+  require('./mobile.test')
 ];
 
 async function main() {
