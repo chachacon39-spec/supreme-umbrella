@@ -319,11 +319,28 @@
   .brief-panel { flex-basis: 330px; }
 }
 @media (max-width: 860px) {
-  body { overflow: auto; }
+  /* Phone layout: ONE scroll container — the page itself. The desktop
+     shell is a fixed-height app (#app height:100%, .view overflow:hidden,
+     each pane scrolling internally); stacked in a column that clipped the
+     tools pane partway with no way to scroll to the rest (reported
+     Dec 30, 2026: paraphraser/summariser cut off, "doesn't let you scroll
+     down"). So on narrow screens the app grows to its content height and
+     every pane flows in the page scroll instead of trapping it. */
+  html, body { height: auto; }
+  body { overflow-y: auto; overflow-x: hidden; }
+  #app { height: auto; min-height: 100dvh; }
+  .view, .view.is-active { overflow: visible; flex: none; }
   .topbar { flex-wrap: wrap; height: auto; padding: 8px 10px; gap: 8px; }
   .topbar-task { max-width: 100%; }
   .studio, .view.is-active { flex-direction: column; }
-  .pane-right, .brief-panel { flex: none; width: 100%; border-left: 0; border-top: 1px solid var(--border); max-height: 70vh; }
+  .pane-left { flex: none; width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .pane-center { flex: none; width: 100%; }
+  .editor-scroll { overflow: visible; padding: 18px 12px 24px; }
+  .editor { min-height: 38vh; }
+  .pane-right, .brief-panel { flex: none; width: 100%; border-left: 0; border-top: 1px solid var(--border); max-height: none; }
+  /* rightBody carries an inline overflowY:auto for desktop; on a phone it
+     must flow with the page or its content is trapped/clipped. */
+  .pane-right > .grow, .panel-body { overflow: visible !important; }
   .editor-page { padding: 26px 20px; }
   .board { padding: 10px; }
   .column { flex-basis: 84vw; }

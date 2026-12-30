@@ -189,6 +189,96 @@ window.FW = window.FW || {};
     }
   }
 
+  /* Pro unlock (one-time purchase, no subscription). In the Android app the
+     wrapper exposes window.QLBillingBridge (Google Play Billing, product
+     quill_pro_unlock) and pushes state changes through
+     window.__qlBillingStateChanged. In a plain browser there is no bridge,
+     so the section just points at the Android app. No features are gated
+     on Pro yet — the free/paid split is still a draft (pricing sketch
+     Dec 21, 2026), so this is entitlement + purchase flow only. */
+  var proState = null;
+  var proSectionHost = null;
+
+  function readProState() {
+    try {
+      if (window.QLBillingBridge && window.QLBillingBridge.getState) {
+        return JSON.parse(window.QLBillingBridge.getState());
+      }
+    } catch (err) { /* bridge present but unreadable: treat as unavailable */ }
+    return null;
+  }
+
+  function renderProSection() {
+    if (!proSectionHost) return;
+    U.clear(proSectionHost);
+    var state = proState || readProState();
+    proSectionHost.appendChild(el('h3', { style: { fontSize: '14px' }, text: 'Quill & Ledger Pro' }));
+    if (!state) {
+      proSectionHost.appendChild(el('p', {
+        class: 'small muted',
+        text: 'A one-time Pro unlock ($6.99, no subscription) is available in the Android app on Google Play. It is tied to your Google account, so it restores on a new phone.'
+      }));
+      proSectionHost.appendChild(el('div', { class: 'flex wrap' }, [
+        el('a', {
+          class: 'btn btn-sm', text: 'Get the Android app',
+          href: PLAY_URL, target: '_blank', rel: 'noopener',
+          style: { textDecoration: 'none' }
+        })
+      ]));
+      return;
+    }
+    if (state.entitled) {
+      proSectionHost.appendChild(el('p', {
+        class: 'small muted',
+        text: 'Pro is unlocked on this Google account. Thank you for supporting the desk.'
+      }));
+      return;
+    }
+    var price = state.price || '$6.99';
+    proSectionHost.appendChild(el('p', {
+      class: 'small muted',
+      text: 'Unlock Pro with a one-time ' + price + ' purchase — no subscription, ever. It is tied to your Google account and restores on a new phone.'
+    }));
+    var buyBtn = el('button', {
+      class: 'btn btn-sm btn-primary',
+      text: state.productAvailable ? 'Unlock Pro — ' + price : 'Unlock Pro — ' + price + ' (coming soon)',
+      onclick: function () {
+        if (window.QLBillingBridge && window.QLBillingBridge.purchase) {
+          window.QLBillingBridge.purchase();
+        }
+      }
+    });
+    if (!state.productAvailable) buyBtn.disabled = true;
+    var restoreBtn = el('button', {
+      class: 'btn btn-sm', text: 'Restore purchase',
+      onclick: function () {
+        if (window.QLBillingBridge && window.QLBillingBridge.refresh) {
+          window.QLBillingBridge.refresh();
+          K.toast('Checking your Google Play purchases…');
+        }
+      }
+    });
+    proSectionHost.appendChild(el('div', { class: 'flex wrap' }, [buyBtn, restoreBtn]));
+    if (state.error) {
+      proSectionHost.appendChild(el('p', { class: 'small muted', text: state.error }));
+    }
+  }
+
+  window.__qlBillingStateChanged = function (state) {
+    proState = state;
+    renderProSection();
+  };
+
+  function proSection() {
+    proSectionHost = el('div', { class: 'stack', id: 'pro-section' });
+    proState = readProState();
+    renderProSection();
+    if (window.QLBillingBridge && window.QLBillingBridge.refresh) {
+      window.QLBillingBridge.refresh();
+    }
+    return proSectionHost;
+  }
+
   function showHelp() {
     var body = el('div', { class: 'stack' }, [
       el('p', { style: { marginTop: 0 }, text: 'Quill & Ledger runs entirely in this browser. Your assignments, drafts and citations are stored on this device and never uploaded anywhere — which also means nothing else holds a copy. The Backup button in the top bar writes the whole workspace to a single file, and the app will tell you when unbacked work is piling up.' }),
@@ -204,6 +294,8 @@ window.FW = window.FW || {};
 
       el('h3', { style: { fontSize: '14px' }, text: 'What it does not do' }),
       el('p', { class: 'small muted', text: 'It does not write for you, and the originality check cannot search the web — it compares your draft against material you give it and hands you search links for the rest. Treat every automated suggestion as a prompt to look again, not a verdict.' }),
+
+      proSection(),
 
       el('h3', { style: { fontSize: '14px' }, text: 'Spread the word' }),
       el('p', { class: 'small muted', text: 'Know another freelance writer? Send them the app, or leave a rating on Google Play — both help more writers find the desk.' }),
@@ -256,6 +348,14 @@ window.FW = window.FW || {};
   }
 
   FW.app = { boot: boot, setView: setView, openStudio: openStudio, toggleTheme: toggleTheme };
+  /* Pro entitlement for future feature gating; nothing reads this yet. */
+  FW.pro = {
+    isEntitled: function () {
+      var state = proState || readProState();
+      return !!(state && state.entitled);
+    },
+    state: function () { return proState || readProState(); }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
